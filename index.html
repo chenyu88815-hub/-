@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>臺灣遊蕩犬分析</title>
+    <!-- 引入 Leaflet 地圖 CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Google Fonts 溫暖感字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { 
+            --bg: #fffdf9;          /* 溫暖奶酪白 */
+            --text-main: #5c4636;   /* 深泰迪熊棕 */
+            --text-muted: #8c7662;  /* 淺燕麥棕 */
+            --card-bg: #ffffff;
+            
+            /* 暖色系階梯配色 */
+            --color-high: #f29c7f;  /* 萬隻以上：溫柔蜜桃暖紅 */
+            --color-mid: #f3be7a;   /* 5000以上：煦日亮橙 */
+            --color-low: #e9cfb3;   /* 5000以下：燕麥奶色 */
+        }
+
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            background-color: var(--bg); 
+            margin: 0; 
+            color: var(--text-main);
+            overflow-x: hidden;
+        }
+
+        .container { max-width: 900px; margin: 0 auto; padding: 30px 20px; }
+        
+        /* 標題與可愛動態小狗插圖 */
+        header { 
+            text-align: center; 
+            padding: 30px 0; 
+            position: relative;
+        }
+
+        header h1 {
+            font-size: 2.6rem;
+            color: #bd7a5c;
+            margin-bottom: 5px;
+            display: inline-flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        /* 純 CSS 擬真手繪小狗插圖 */
+        .dog-illustration {
+            width: 45px;
+            height: 40px;
+            background: #d9a082;
+            border-radius: 20px 20px 5px 5px;
+            position: relative;
+            display: inline-block;
+        }
+        .dog-illustration::before, .dog-illustration::after {
+            content: '';
+            position: absolute;
+            width: 15px;
+            height: 25px;
+            background: #be8466;
+            border-radius: 10px;
+            top: 0;
+        }
+        .dog-illustration::before { left: -8px; transform: rotate(15deg); animation: ear-move 2s infinite alternate; }
+        .dog-illustration::after { right: -8px; transform: rotate(-15deg); }
+        .dog-eye {
+            position: absolute;
+            width: 5px;
+            height: 5px;
+            background: #443;
+            border-radius: 50%;
+            top: 15px;
+        }
+        .dog-eye.left { left: 12px; }
+        .dog-eye.right { right: 12px; }
+        .dog-nose {
+            position: absolute;
+            width: 8px;
+            height: 5px;
+            background: #443;
+            border-radius: 50%;
+            top: 22px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        @keyframes ear-move {
+            0% { transform: rotate(15deg); }
+            100% { transform: rotate(30deg); }
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            margin-top: 5px;
+        }
+
+        /* 手繪繪本風卡片（微不規則圓角與柔和陰影） */
+        .warm-card {
+            background: var(--card-bg); 
+            padding: 30px; 
+            border-radius: 255px 15px 225px 15px/15px 225px 15px 255px; /* 有機手繪感圓角 */
+            border: 2px solid #f3eade;
+            box-shadow: 0 10px 25px rgba(217, 160, 130, 0.1);
+            margin-bottom: 35px; 
+            opacity: 0; 
+            transform: scale(0.95);
+        }
+
+        .preface { 
+            font-size: 1.05rem;
+            line-height: 1.8;
+            background: #fffbf4;
+        }
+
+        h2 {
+            font-size: 1.35rem;
+            color: #a66344;
+            margin-top: 0;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2::before {
+            content: '🐾';
+            font-size: 1.2rem;
+        }
+
+        /* 地圖區塊美化 */
+        #map { 
+            height: 480px; 
+            width: 100%; 
+            border-radius: 30px 15px 30px 15px; 
+            z-index: 1; 
+            border: 3px solid #fff;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+        }
+
+        /* 療癒系分析框 */
+        .analysis { 
+            background: #fff7ee; 
+            padding: 18px 22px; 
+            border-radius: 16px; 
+            margin-top: 20px; 
+            font-size: 0.98rem; 
+            line-height: 1.6;
+            border-left: 5px solid #eec094; 
+            color: #705845;
+        }
+
+        .analysis strong {
+            color: #bd7a5c;
+        }
+
+        /* Leaflet 彈出視窗暖色客製化 */
+        .leaflet-popup-content-wrapper {
+            background: #fffdf9 !important;
+            border-radius: 16px !important;
+            box-shadow: 0 4px 15px rgba(140,118,98,0.15) !important;
+            color: var(--text-main) !important;
+            border: 1px solid #f3eade;
+        }
+        .leaflet-popup-tip { background: #fffdf9 !important; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header id="header-area">
+        <h1>
+            <div class="dog-illustration">
+                <div class="dog-eye left"></div>
+                <div class="dog-eye right"></div>
+                <div class="dog-nose"></div>
+            </div>
+            臺灣遊蕩犬分析
+        </h1>
+        <p>作者：潘晨瑜</p>
+    </header>
+
+    <div class="warm-card preface">
+        <p>113年全台遊蕩犬估計達141,584隻。本網頁透過視覺化地圖與圖表呈現數據，對於精準動保資源分配、公共安全及生態平衡具有極高意義。透過分析人口與犬隻分布，能理解城鄉差異對動保政策的影響，促進人犬友善共存環境。資料來源為內政部112年人口統計及農業部113年調查。</p>
+    </div>
+
+    <div class="warm-card">
+        <h2>一、113年各縣市遊蕩犬分佈地圖</h2>
+        <div id="map"></div>
+        <div class="analysis">
+            <strong>關鍵數字分析：</strong>
+            全台遊蕩犬呈現「南重北輕」趨勢。臺南市（19,990隻）居冠，嘉義縣（16,944隻）次之。南部四縣市（南、嘉、高、屏）數量皆破萬，反映出農業與偏鄉地區面臨較大的遊蕩犬管理壓力。
+        </div>
+    </div>
+
+    <div class="warm-card">
+        <h2>二、每百人遊蕩犬數排名</h2>
+        <div style="position: relative; width:100%; height:420px;">
+            <canvas id="ratioChart"></canvas>
+        </div>
+        <div class="analysis">
+            <strong>關鍵數字分析：</strong>
+            若看「每百人遊蕩犬數」，臺東縣（4.04）與嘉義縣（3.50）比例最高。相較於臺北市的 0.08，偏鄉地區的人犬接觸頻率遠高於都市。管理策略應針對不同的人口密度進行在地化調整。
+        </div>
+    </div>
+</div>
+
+<!-- 引入 Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // 來源數據[cite: 1]
+    const locations = [
+        {name: "臺南市", lat: 23.00, lng: 120.20, count: 19990, ratio: 1.07},
+        {name: "嘉義縣", lat: 23.45, lng: 120.30, count: 16944, ratio: 3.50},
+        {name: "高雄市", lat: 22.62, lng: 120.31, count: 10200, ratio: 0.37},
+        {name: "屏東縣", lat: 22.67, lng: 120.48, count: 10024, ratio: 1.26},
+        {name: "新北市", lat: 25.01, lng: 121.46, count: 9982, ratio: 0.25},
+        {name: "南投縣", lat: 23.91, lng: 120.68, count: 9644, ratio: 2.02},
+        {name: "彰化縣", lat: 24.05, lng: 120.51, count: 9313, ratio: 0.75},
+        {name: "臺東縣", lat: 22.75, lng: 121.14, count: 8551, ratio: 4.04},
+        {name: "臺中市", lat: 24.14, lng: 120.67, count: 8542, ratio: 0.30},
+        {name: "苗栗縣", lat: 24.56, lng: 120.81, count: 7403, ratio: 1.38},
+        {name: "花蓮縣", lat: 23.97, lng: 121.60, count: 6983, ratio: 2.20},
+        {name: "臺北市", lat: 25.03, lng: 121.56, count: 1908, ratio: 0.08}
+    ];
+
+    // 初始化地圖（使用暖色柔和色調的底圖）
+    const map = L.map('map', { scrollWheelZoom: false }).setView([23.7, 120.9], 7);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(map);
+
+    // 根據數據生成圓圈[cite: 1]
+    locations.forEach(loc => {
+        let color = "#e9cfb3"; // 5000以下：燕麥奶色
+        if (loc.count >= 10000) color = "#f29c7f"; // 萬隻以上：溫柔蜜桃暖紅
+        else if (loc.count >= 5000) color = "#f3be7a"; // 5000以上：煦日亮橙
+
+        L.circle([loc.lat, loc.lng], {
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.65,
+            weight: 2,
+            radius: Math.sqrt(loc.count) * 190 
+        }).addTo(map).bindPopup(`<b>🐾 ${loc.name}</b><br>估計數：${loc.count} 隻<br>每百人比率：${loc.ratio}`);
+    });
+
+    // 橫條圖 (使用 Chart.js) - 調整為暖系色調與圓角
+    const sortedData = [...locations].sort((a, b) => b.ratio - a.ratio);
+    new Chart(document.getElementById('ratioChart'), {
+        type: 'bar',
+        data: {
+            labels: sortedData.map(d => d.name),
+            datasets: [{
+                label: '每百人遊蕩犬數',
+                data: sortedData.map(d => d.ratio),
+                backgroundColor: sortedData.map(d => d.count >= 10000 ? '#f29c7f' : (d.count >= 5000 ? '#f3be7a' : '#e9cfb3')),
+                borderRadius: 12,
+                borderSkipped: false,
+                hoverBackgroundColor: '#e47d59' // 懸停時加深溫暖感
+            }]
+        },
+        options: { 
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                x: { grid: { display: false }, ticks: { color: '#8c7662' } },
+                y: { grid: { display: false }, ticks: { color: '#8c7662', font: { size: 13, weight: '500' } } }
+            },
+            animation: {
+                duration: 1800,
+                easing: 'easeInOutQuart'
+            }
+        }
+    });
+
+    // GSAP 繪本翻頁感進場起動畫
+    window.addEventListener('DOMContentLoaded', () => {
+        // 標題與小狗圖示淡入
+        gsap.from("#header-area", {
+            duration: 1,
+            y: -15,
+            opacity: 0,
+            ease: "power2.out"
+        });
+
+        // 卡片微彈性放大進場
+        gsap.to(".warm-card", {
+            duration: 0.8,
+            opacity: 1,
+            scale: 1,
+            stagger: 0.15,
+            ease: "back.out(1.2)", /* 微微回彈效果，增加生動感 */
+            delay: 0.2
+        });
+    });
+</script>
+</body>
+</html>
